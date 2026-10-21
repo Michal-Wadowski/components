@@ -1,0 +1,24 @@
+micronaut:
+  application:
+    name: components
+  server:
+    netty:
+      responses:
+        file:
+          # Browsers revalidate the web app on every load, so a deploy is visible at once instead of after the cache expires
+          cache-seconds: 0
+  # Web app (src/main/resources/public) served next to the API, so one build produces both
+  router:
+    static-resources:
+      default:
+        enabled: true
+        paths: classpath:public
+        mapping: /**
+  serde:
+    serialization:
+      # The web app reads every field; by default empty lists and nulls would be left out
+      inclusion: always
+endpoints:
+  health:
+    enabled: true
+    sensitive: false

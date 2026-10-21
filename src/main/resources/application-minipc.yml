@@ -1,0 +1,4 @@
+# Deployment on minipc (container): MICRONAUT_ENVIRONMENTS=minipc, MICRONAUT_CONFIG_FILES=/run/secrets/components.yml.
+components:
+  mongodb:
+    database: components

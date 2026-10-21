@@ -1,0 +1,5 @@
+# Development on this machine: run with MICRONAUT_ENVIRONMENTS=local and MICRONAUT_CONFIG_FILES=.components/secrets.yml.
+# Uses the minipc MongoDB, in its own database.
+components:
+  mongodb:
+    database: components_dev
