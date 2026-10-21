@@ -1,4 +1,4 @@
-import {addFeature, createCategory, fetchCategories, searchComponents} from '../api.js';
+import {addFeature, createCategory, fetchCategories, fetchLabels, labelComponents, searchComponents} from '../api.js';
 import {replaceParameters} from '../app.js';
 import {combobox} from '../combobox.js';
 import {clearable, el, empty, errorBox, replaceChildren} from '../dom.js';
@@ -18,11 +18,13 @@ export async function render(container, {parameters}) {
     const state = {
         category: parameters.get('c') || null,
         features: parameters.getAll('f'),
+        labels: parameters.getAll('l'),
         text: parameters.get('q') ?? '',
         packageType: parameters.get('p') || null,
     };
     let tree = buildTree(await fetchCategories());
     let result = null;
+    let allLabels = {};
     let focusDrill = false;
     let textTimer = null;
 
@@ -44,6 +46,7 @@ export async function render(container, {parameters}) {
         const query = new URLSearchParams();
         if (state.category) query.set('c', state.category);
         state.features.forEach(feature => query.append('f', feature));
+        state.labels.forEach(label => query.append('l', label));
         if (state.text) query.set('q', state.text);
         if (state.packageType) query.set('p', state.packageType);
         replaceParameters(query);
@@ -55,11 +58,13 @@ export async function render(container, {parameters}) {
         query.delete('c');
         query.delete('f');
         query.delete('p');
+        query.delete('l');
         if (state.category) query.set('category', state.category);
         state.features.forEach(feature => query.append('feature', feature));
+        state.labels.forEach(label => query.append('label', label));
         if (state.packageType) query.set('package', state.packageType);
         try {
-            result = await searchComponents(query);
+            [result, allLabels] = await Promise.all([searchComponents(query), fetchLabels()]);
         } catch (error) {
             replaceChildren(resultsCard, errorBox(error));
             return;
@@ -151,6 +156,19 @@ export async function render(container, {parameters}) {
             },
         });
 
+        const labelPicker = combobox({
+            placeholder: 'Label (drawer, box…)',
+            options: () => Object.entries(result?.labelCounts ?? {})
+                .filter(([label]) => !state.labels.includes(label))
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([label, count]) => ({id: label, label, count})),
+            onSelect: label => {
+                state.labels = [...state.labels, label];
+                refresh();
+            },
+            emptyLabel: 'No labels on these parts',
+        });
+
         // The text field outlives re-renders (results refresh while typing): moving it would drop focus and the cursor
         const typing = document.activeElement === text;
         const cursor = text.selectionStart;
@@ -164,6 +182,13 @@ export async function render(container, {parameters}) {
                         refresh();
                     }}, '×'))),
                 featurePicker),
+            el('div', {class: 'filter-row'}, el('span', {class: 'filter-label'}, 'Labels'),
+                state.labels.map(label => el('span', {class: 'chip label'}, label,
+                    el('button', {type: 'button', 'aria-label': 'Remove', onclick: () => {
+                        state.labels = state.labels.filter(l => l !== label);
+                        refresh();
+                    }}, '×'))),
+                labelPicker),
             el('div', {class: 'filter-row'}, el('span', {class: 'filter-label'}, 'Search'),
                 textField, packagePicker));
         if (typing) {
@@ -184,7 +209,7 @@ export async function render(container, {parameters}) {
             categoryId: state.category, features: state.features, onSaved: refresh})}, '+ New part');
         const head = el('div', {class: 'result-head'},
             el('h2', {}, `${result.total} part${result.total === 1 ? '' : 's'}`),
-            el('span', {class: 'grow'}), newPart);
+            el('span', {class: 'grow'}), result.items.length ? bulkLabelPickers() : null, newPart);
         if (result.items.length === 0) {
             replaceChildren(resultsCard, head, empty('No parts match these filters.'));
             return;
@@ -195,7 +220,9 @@ export async function render(container, {parameters}) {
             .forEach(spec => { specCounts[spec] = (specCounts[spec] ?? 0) + 1; }));
         const specColumns = Object.keys(specCounts).sort((a, b) => specCounts[b] - specCounts[a] || a.localeCompare(b))
             .slice(0, MAX_SPEC_COLUMNS);
-        const headers = ['Part', 'Type', 'Features', 'Package', 'Pcs', ...specColumns, 'Notes', ''];
+        const showLabels = result.items.some(({component}) => component.labels.length);
+        const headers = ['Part', 'Type', 'Features', ...(showLabels ? ['Labels'] : []), 'Package', 'Pcs', ...specColumns,
+            'Notes', ''];
         const numeric = new Set(['Pcs', ...specColumns]);
         replaceChildren(resultsCard, head, el('div', {class: 'table-scroll'}, el('table', {class: 'parts'},
             el('thead', {}, el('tr', {}, headers.map(h => el('th', {class: numeric.has(h) ? 'num' : undefined}, h)))),
@@ -206,6 +233,7 @@ export async function render(container, {parameters}) {
                     component.aliases.length ? el('div', {class: 'aliases'}, component.aliases.join(', ')) : null),
                 el('td', {class: 'path'}, categoryPath),
                 el('td', {}, component.features.map(id => el('span', {class: 'tag'}, tree.featureName(id)))),
+                showLabels ? el('td', {}, component.labels.map(label => el('span', {class: 'tag label'}, label))) : null,
                 el('td', {}, component.packageType ?? ''),
                 el('td', {class: 'num'}, component.pieces ?? ''),
                 specColumns.map(spec => el('td', {class: 'num spec'}, component.specs[spec] ?? '')),
@@ -214,6 +242,41 @@ export async function render(container, {parameters}) {
                     event.stopPropagation();
                     openEditor(component.id, {onSaved: refresh});
                 }}, 'Edit'))))))));
+    };
+
+    // Sorting into drawers: filter down to what goes together, then label everything shown in one go
+    const bulkLabelPickers = () => {
+        const ids = result.items.map(({component}) => component.id);
+        const count = `${ids.length} part${ids.length === 1 ? '' : 's'}`;
+        const apply = async (change, question) => {
+            if (!confirm(question)) {
+                return;
+            }
+            try {
+                await labelComponents(ids, change);
+                refresh();
+            } catch (error) {
+                alert(error.message);
+            }
+        };
+        const add = label => apply({add: label}, `Add label “${label}” to the ${count} shown?`);
+        return [
+            combobox({
+                placeholder: 'Label all shown…',
+                options: () => Object.entries(allLabels).sort(([a], [b]) => a.localeCompare(b))
+                    .map(([label, used]) => ({id: label, label, count: used})),
+                onSelect: add,
+                onAdd: add,
+                addLabel: label => `New label “${label}” for the ${count} shown`,
+                emptyLabel: 'Type a new label',
+            }),
+            Object.keys(result.labelCounts).length ? combobox({
+                placeholder: 'Unlabel all shown…',
+                options: () => Object.entries(result.labelCounts).sort(([a], [b]) => a.localeCompare(b))
+                    .map(([label, used]) => ({id: label, label, count: used})),
+                onSelect: label => apply({remove: label}, `Remove label “${label}” from the ${count} shown?`),
+            }) : null,
+        ];
     };
 
     await refresh();

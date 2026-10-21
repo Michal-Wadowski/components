@@ -34,6 +34,7 @@ public class MongoComponentStore implements ComponentStore {
 
     static final String CATEGORY_ID = "categoryId";
     static final String FEATURES = "features";
+    static final String LABELS = "labels";
     static final String PART_KEY = "partKey";
     static final String SOURCE_KEYS = "sourceKeys";
     private static final String SEARCH_TEXT = "searchText";
@@ -55,6 +56,9 @@ public class MongoComponentStore implements ComponentStore {
         Optional.ofNullable(categoryIds).ifPresent(ids -> filters.add(Filters.in(CATEGORY_ID, ids)));
         if (!query.features().isEmpty()) {
             filters.add(Filters.all(FEATURES, query.features()));
+        }
+        if (!query.labels().isEmpty()) {
+            filters.add(Filters.all(LABELS, query.labels()));
         }
         query.words().forEach(word -> filters.add(Filters.regex(SEARCH_TEXT, Pattern.quote(word))));
         Optional.ofNullable(query.packageType()).filter(p -> !p.isBlank())

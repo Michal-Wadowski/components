@@ -34,3 +34,6 @@ export const updateComponent = (id, component) => request('PUT', `api/components
 export const deleteComponent = id => request('DELETE', `api/components/${encodeURIComponent(id)}`);
 export const mergeComponent = (id, intoId) =>
     request('POST', `api/components/${encodeURIComponent(id)}/merge?into=${encodeURIComponent(intoId)}`);
+export const labelComponents = (ids, {add, remove}) => request('POST', 'api/components/labels', {ids, add, remove});
+/** Every label in use with its part count, for pickers that offer existing labels. */
+export const fetchLabels = async () => (await searchComponents('')).labelCounts;

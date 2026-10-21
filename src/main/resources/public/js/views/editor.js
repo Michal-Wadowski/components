@@ -1,4 +1,5 @@
-import {addFeature, createComponent, deleteComponent, fetchCategories, fetchComponent, updateComponent} from '../api.js';
+import {addFeature, createComponent, deleteComponent, fetchCategories, fetchComponent, fetchLabels, updateComponent}
+    from '../api.js';
 import {combobox} from '../combobox.js';
 import {el, errorBox, replaceChildren} from '../dom.js';
 import {buildTree} from '../tree.js';
@@ -12,12 +13,14 @@ export async function openEditor(id, {categoryId = null, features = [], onSaved}
     const dialog = document.getElementById('editor-dialog');
     const body = document.getElementById('editor-dialog-body');
     let tree = buildTree(await fetchCategories());
-    const stored = id ? (await fetchComponent(id)).component : null;
+    const [stored, knownLabels] = await Promise.all([id ? fetchComponent(id).then(view => view.component) : null,
+        fetchLabels()]);
     const draft = {
         partNumber: stored?.partNumber ?? '',
         aliases: stored?.aliases ?? [],
         categoryId: stored?.categoryId ?? categoryId,
         features: stored?.features ?? [...features],
+        labels: stored?.labels ?? [],
         packageType: stored?.packageType ?? '',
         pieces: stored?.pieces ?? null,
         notes: stored?.notes ?? '',
@@ -33,6 +36,7 @@ export async function openEditor(id, {categoryId = null, features = [], onSaved}
     const notesInput = el('textarea', {rows: 2}, draft.notes);
     const categoryCell = el('div');
     const featuresCell = el('div', {class: 'filter-row'});
+    const labelsCell = el('div', {class: 'filter-row'});
     const specsCell = el('div', {class: 'specs'});
 
     const renderCategory = () => replaceChildren(categoryCell, combobox({
@@ -78,6 +82,28 @@ export async function openEditor(id, {categoryId = null, features = [], onSaved}
             }) : el('span', {class: 'hint'}, 'Choose a type first'));
     };
 
+    const renderLabels = () => {
+        const addLabel = label => {
+            draft.labels.push(label);
+            renderLabels();
+        };
+        replaceChildren(labelsCell,
+            draft.labels.map(label => el('span', {class: 'chip label'}, label,
+                el('button', {type: 'button', 'aria-label': 'Remove', onclick: () => {
+                    draft.labels = draft.labels.filter(l => l !== label);
+                    renderLabels();
+                }}, '×'))),
+            combobox({
+                placeholder: 'Add label (drawer, box…)',
+                options: () => Object.entries(knownLabels).filter(([label]) => !draft.labels.includes(label))
+                    .sort(([a], [b]) => a.localeCompare(b)).map(([label, count]) => ({id: label, label, count})),
+                onSelect: addLabel,
+                onAdd: addLabel,
+                addLabel: label => `New label “${label}”`,
+                emptyLabel: 'Type a new label',
+            }));
+    };
+
     const renderSpecs = () => replaceChildren(specsCell,
         draft.specs.map((spec, index) => [
             el('input', {type: 'text', value: spec[0], placeholder: 'Vmax', oninput: e => { spec[0] = e.target.value; }}),
@@ -96,6 +122,7 @@ export async function openEditor(id, {categoryId = null, features = [], onSaved}
         aliases: aliasesInput.value.split(',').map(a => a.trim()).filter(Boolean),
         categoryId: draft.categoryId,
         features: draft.features,
+        labels: draft.labels,
         packageType: packageInput.value.trim() || null,
         pieces: piecesInput.value === '' ? null : Number(piecesInput.value),
         notes: notesInput.value.trim() || null,
@@ -128,6 +155,7 @@ export async function openEditor(id, {categoryId = null, features = [], onSaved}
 
     renderCategory();
     renderFeatures();
+    renderLabels();
     renderSpecs();
     replaceChildren(body,
         el('h2', {}, id ? draft.partNumber : 'New part'),
@@ -136,6 +164,7 @@ export async function openEditor(id, {categoryId = null, features = [], onSaved}
             el('label', {}, 'Aliases'), aliasesInput,
             el('label', {}, 'Type'), categoryCell,
             el('label', {}, 'Features'), featuresCell,
+            el('label', {}, 'Labels'), labelsCell,
             el('label', {}, 'Package'), packageInput,
             el('label', {}, 'Pieces'), piecesInput,
             el('label', {}, 'Notes'), notesInput,

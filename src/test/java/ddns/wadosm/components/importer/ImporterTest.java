@@ -57,6 +57,7 @@ class ImporterTest {
         verify(catalog).create(created.capture());
         assertThat(created.getValue().categoryId()).isEqualTo("diode-pin");
         assertThat(created.getValue().features()).containsExactly("rf");
+        assertThat(created.getValue().labels()).containsExactly("Drawer RF");
         assertThat(created.getValue().sources()).containsExactly(ORDER_LINE);
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.newCategories()).isEmpty();
@@ -73,6 +74,7 @@ class ImporterTest {
         ArgumentCaptor<Component> merged = ArgumentCaptor.forClass(Component.class);
         verify(catalog).update(any(), merged.capture());
         assertThat(merged.getValue().pieces()).isEqualTo(30);
+        assertThat(merged.getValue().labels()).containsExactly("Drawer RF");
         assertThat(merged.getValue().sources()).containsExactly(ORDER_LINE);
         assertThat(result.merged()).isEqualTo(1);
     }
@@ -87,18 +89,19 @@ class ImporterTest {
         when(catalog.createCategory("diode", "TVS", List.of())).thenReturn(extended.get("diode-tvs"));
 
         ImportResult result = new Importer(catalog, componentStore).run(List.of(
-                new ImportItem("SMBJ5", null, List.of("Diode", "TVS"), null, null, null, null, null, null)));
+                new ImportItem("SMBJ5", null, List.of("Diode", "TVS"), null, null, null, null, null, null, null)));
 
         assertThat(result.newCategories()).containsExactly("Diode › TVS");
         assertThat(result.created()).isEqualTo(1);
     }
 
     private static ImportItem item(List<String> path) {
-        return new ImportItem("BAR64", null, path, List.of("rf"), "SOD-523", 20, null, null, ORDER_LINE);
+        return new ImportItem("BAR64", null, path, List.of("rf"), List.of("Drawer RF"), "SOD-523", 20, null, null,
+                ORDER_LINE);
     }
 
     private static Component part(String partNumber, int pieces) {
-        return new Component("id-1", partNumber, List.of(), "diode-pin", List.of(), null, pieces, null, Map.of(),
+        return new Component("id-1", partNumber, List.of(), "diode-pin", List.of(), List.of(), null, pieces, null, Map.of(),
                 List.of(), null, null);
     }
 }

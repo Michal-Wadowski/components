@@ -13,6 +13,6 @@ import java.util.Map;
  */
 @Serdeable
 public record ImportItem(String partNumber, @Nullable List<String> aliases, List<String> categoryPath,
-                         @Nullable List<String> features, @Nullable String packageType, @Nullable Integer pieces,
+                         @Nullable List<String> features, @Nullable List<String> labels, @Nullable String packageType, @Nullable Integer pieces,
                          @Nullable String notes, @Nullable Map<String, String> specs, @Nullable Source source) {
 }

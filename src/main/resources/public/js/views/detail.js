@@ -47,6 +47,7 @@ export async function openDetail(id, {onSaved}) {
             field('Aliases', component.aliases.join(', ')),
             field('Type', categoryPath),
             field('Features', component.features.map(featureId => el('span', {class: 'tag'}, tree.featureName(featureId)))),
+            field('Labels', component.labels.map(label => el('span', {class: 'tag label'}, label))),
             field('Package', component.packageType),
             field('Pieces', component.pieces),
             field('Notes', component.notes),

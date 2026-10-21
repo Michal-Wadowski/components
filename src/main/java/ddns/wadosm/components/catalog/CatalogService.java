@@ -160,7 +160,8 @@ public class CatalogService {
                 found.size(),
                 subtreeCounts(tree, anyCategory),
                 countEach(found, Component::features),
-                countEach(found, c -> Optional.ofNullable(c.packageType()).filter(p -> !p.isBlank()).stream().toList()));
+                countEach(found, c -> Optional.ofNullable(c.packageType()).filter(p -> !p.isBlank()).stream().toList()),
+                countEach(found, Component::labels));
     }
 
     public ComponentView get(String id) {
@@ -206,6 +207,7 @@ public class CatalogService {
                 .withAliases(mergedAliases(target, duplicate))
                 .withFeatures(Stream.concat(target.features().stream(), duplicate.features().stream())
                         .filter(allowed::contains).distinct().toList())
+                .withLabels(Stream.concat(target.labels().stream(), duplicate.labels().stream()).toList())
                 .withPackageType(Optional.ofNullable(target.packageType()).filter(p -> !p.isBlank())
                         .orElse(duplicate.packageType()))
                 .withPieces(Stream.of(target.pieces(), duplicate.pieces()).filter(Objects::nonNull)
@@ -219,6 +221,20 @@ public class CatalogService {
         componentStore.delete(duplicateId);
         componentStore.save(merged);
         return merged;
+    }
+
+    /**
+     * Adds and/or removes one label on many parts at once (e.g. everything a search shows goes to one drawer).
+     * Removal matches the label however it is spelled; an added label keeps the spelling a part already has.
+     */
+    public void label(List<String> ids, String add, String remove) {
+        ids.forEach(id -> {
+            Component part = componentStore.findById(id).orElseThrow(() -> new NotFoundException("Component", id));
+            Stream<String> kept = part.labels().stream()
+                    .filter(label -> remove == null || !Names.key(label).equals(Names.key(remove)));
+            componentStore.save(part.withLabels(Stream.concat(kept, Stream.ofNullable(add)).toList())
+                    .withUpdatedAt(clock.instant()));
+        });
     }
 
     private static List<String> mergedAliases(Component target, Component duplicate) {

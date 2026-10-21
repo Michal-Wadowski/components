@@ -56,7 +56,7 @@ public class Importer {
             catalog.update(samePart.get().id(), merged(samePart.get(), item, features));
             counters.merged++;
         } else {
-            catalog.create(new Component(null, item.partNumber(), item.aliases(), categoryId, features,
+            catalog.create(new Component(null, item.partNumber(), item.aliases(), categoryId, features, item.labels(),
                     item.packageType(), item.pieces(), item.notes(), item.specs(),
                     Optional.ofNullable(item.source()).stream().toList(), null, null));
             counters.created++;
@@ -67,6 +67,7 @@ public class Importer {
         return existing
                 .withAliases(union(existing.aliases(), item.aliases()))
                 .withFeatures(union(existing.features(), features))
+                .withLabels(union(existing.labels(), item.labels()))
                 .withPackageType(Optional.ofNullable(existing.packageType()).orElse(item.packageType()))
                 .withPieces(sum(existing.pieces(), item.pieces()))
                 .withNotes(Optional.ofNullable(existing.notes()).filter(n -> !n.isBlank()).orElse(item.notes()))

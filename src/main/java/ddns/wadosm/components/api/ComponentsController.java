@@ -30,8 +30,16 @@ public class ComponentsController {
 
     @Get
     public SearchResult search(@Nullable @QueryValue String category, @Nullable @QueryValue List<String> feature,
-                               @Nullable @QueryValue String q, @Nullable @QueryValue("package") String packageType) {
-        return catalog.search(new ComponentQuery(category, feature, q, packageType));
+                               @Nullable @QueryValue List<String> label, @Nullable @QueryValue String q,
+                               @Nullable @QueryValue("package") String packageType) {
+        return catalog.search(new ComponentQuery(category, feature, label, q, packageType));
+    }
+
+    /** Adds and/or removes one label on the given parts. */
+    @Post("/labels")
+    @Status(HttpStatus.NO_CONTENT)
+    public void label(@Body LabelRequest request) {
+        catalog.label(request.ids(), request.add(), request.remove());
     }
 
     @Get("/{id}")

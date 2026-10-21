@@ -1,7 +1,12 @@
 package ddns.wadosm.components.catalog;
 
 import java.text.Normalizer;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -25,6 +30,17 @@ public final class Names {
     /** Readable id part: "Rail-to-rail (RRIO)" gives "rail-to-rail-rrio". */
     public static String slug(String text) {
         return EDGE_DASHES.matcher(NON_ALNUM.matcher(folded(text)).replaceAll("-")).replaceAll("");
+    }
+
+    /** Trimmed, blanks dropped, and of names with the same key only the first spelling kept. */
+    public static List<String> distinctTrimmed(List<String> names) {
+        Map<String, String> byKey = new LinkedHashMap<>();
+        Optional.ofNullable(names).orElse(List.of()).stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(name -> !key(name).isEmpty())
+                .forEach(name -> byKey.putIfAbsent(key(name), name));
+        return List.copyOf(byKey.values());
     }
 
     private static String folded(String text) {

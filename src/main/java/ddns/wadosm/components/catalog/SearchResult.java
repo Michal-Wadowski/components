@@ -12,5 +12,6 @@ import java.util.Map;
  */
 @Serdeable
 public record SearchResult(List<ComponentView> items, int total, Map<String, Integer> categoryCounts,
-                           Map<String, Integer> featureCounts, Map<String, Integer> packageCounts) {
+                           Map<String, Integer> featureCounts, Map<String, Integer> packageCounts,
+                           Map<String, Integer> labelCounts) {
 }

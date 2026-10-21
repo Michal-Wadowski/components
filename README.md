@@ -18,7 +18,10 @@ features are edited in the app, and parts are added by hand or imported in bulk.
 
 - A *type* is a node of a tree of any depth; top-level nodes are *kinds*. A part belongs to exactly one type.
 - A *feature* is a tag defined on a type and valid for it and everything below it. Op-amp › Precision parts can
-  carry the Op-amp features. A part may have several features.
+  carry the Op-amp features. A part may have several features. A feature name is one feature across the whole tree
+  ("RF" on diodes and on transistors), so one filter finds both.
+- A *label* is free text of your own on a part, outside the tree, e.g. the drawer or box it lives in. The search
+  filters by labels, and "Label all shown…" / "Unlabel all shown…" change every part a search shows at once.
 - Searching a type includes its whole subtree.
 - Names match ignoring case, punctuation and diacritics, so "opamp" finds "Op-amp".
 
@@ -48,9 +51,10 @@ The import is safe to repeat:
 - An item with the same part number in the same category as an existing part is merged into it: the source is
   added and the pieces are summed.
 - The answer lists counts, new categories, new features and per-item errors.
-- A feature name not found on the category or its ancestors is created on the category itself. Put features shared
-  by a whole kind on the kind first (Types view, or `POST /api/categories/{id}/features`), otherwise each subtype gets
-  its own copy.
+- A feature name not found on the category or its ancestors is added to the category itself, reusing the id of a
+  same-named feature elsewhere in the tree.
+- `labels` (optional) are added to the part; a merged part keeps its own labels too.
+- A part deleted in the app comes back if its import file is loaded again: load only new files.
 
 The first data came from `~/ml/aliexpress-components`, where `export_seed.py` writes `seed/` and `load_seed.py [URL]`
 loads it.
@@ -64,7 +68,9 @@ loads it.
 | PUT | `/api/categories/{id}` | `{name, parentId, aliases, order}`; a move into its own subtree is refused |
 | DELETE | `/api/categories/{id}?reassignTo=` | with its subtree; parts move to `reassignTo` (required if it has parts) |
 | POST/PUT/DELETE | `/api/categories/{id}/features[/{featureId}]` | `{name}` |
-| GET | `/api/components?category=&feature=&q=&package=` | items + counts per category (subtree), feature and package |
+| GET | `/api/components?category=&feature=&label=&q=&package=` | items + counts per category (subtree), feature, package and label |
+| POST | `/api/components/labels` | `{ids, add?, remove?}`: one label added to / removed from many parts |
+| POST | `/api/components/{id}/merge?into={targetId}` | folds a duplicate into another part |
 | GET/POST/PUT/DELETE | `/api/components[/{id}]` | features must belong to the part's type |
 | POST | `/api/import` | see above |
 

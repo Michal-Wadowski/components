@@ -34,6 +34,7 @@ public class CatalogDatabase {
         MongoCollection<Document> components = collection(COMPONENTS);
         components.createIndex(Indexes.ascending(MongoComponentStore.CATEGORY_ID));
         components.createIndex(Indexes.ascending(MongoComponentStore.FEATURES));
+        components.createIndex(Indexes.ascending(MongoComponentStore.LABELS));
         components.createIndex(Indexes.ascending(MongoComponentStore.PART_KEY));
         components.createIndex(Indexes.ascending(MongoComponentStore.SOURCE_KEYS),
                 new IndexOptions().unique(true).sparse(true));

@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,11 +110,12 @@ class CatalogServiceTest {
 
     @Test
     void searchCountsWholeSubtreesAndFeaturesOfResult() {
-        Component precise = component("MCP6022", "opamp-precision", List.of("rail-to-rail")).withPackageType("SOP-8");
+        Component precise = component("MCP6022", "opamp-precision", List.of("rail-to-rail")).withPackageType("SOP-8")
+                .withLabels(List.of("Drawer 1"));
         Component plain = component("BB910", "diode", List.of());
         when(componentStore.find(any(), isNull())).thenReturn(List.of(precise, plain));
 
-        SearchResult result = service.search(new ComponentQuery("opamp", List.of(), null, null));
+        SearchResult result = service.search(new ComponentQuery("opamp", List.of(), List.of(), null, null));
 
         assertThat(result.items()).extracting(view -> view.component().partNumber()).containsExactly("MCP6022");
         assertThat(result.items().getFirst().categoryPath()).isEqualTo("Op-amp › Precision");
@@ -121,16 +123,41 @@ class CatalogServiceTest {
                 Map.of("opamp", 1, "opamp-precision", 1, "diode", 1));
         assertThat(result.featureCounts()).containsExactlyEntriesOf(Map.of("rail-to-rail", 1));
         assertThat(result.packageCounts()).containsExactlyEntriesOf(Map.of("SOP-8", 1));
+        assertThat(result.labelCounts()).containsExactlyEntriesOf(Map.of("Drawer 1", 1));
+    }
+
+    @Test
+    void keepsLabelsTrimmedAndDistinct() {
+        Component created = service.create(component("BB910", "diode", List.of())
+                .withLabels(Arrays.asList(" Drawer 1 ", "drawer 1", "", "Box")));
+
+        assertThat(created.labels()).containsExactly("Drawer 1", "Box");
+    }
+
+    @Test
+    void addsAndRemovesLabelOnManyParts() {
+        Component first = component("BB910", "diode", List.of()).withId("a").withLabels(List.of("Old"));
+        Component second = component("BB112", "diode", List.of()).withId("b").withLabels(List.of("Drawer 2"));
+        when(componentStore.findById("a")).thenReturn(Optional.of(first));
+        when(componentStore.findById("b")).thenReturn(Optional.of(second));
+
+        service.label(List.of("a", "b"), "drawer 2", "old");
+
+        ArgumentCaptor<Component> saved = ArgumentCaptor.forClass(Component.class);
+        verify(componentStore, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(Component::labels)
+                .containsExactly(List.of("drawer 2"), List.of("Drawer 2"));
     }
 
     @Test
     void mergesDuplicateIntoTargetAndDeletesIt() {
         Source bought = new Source("allegro", "1", null, null, null, null, null, null, 2);
         Source boughtAgain = new Source("tme", "2", null, null, null, null, null, null, 3);
-        Component target = new Component("t", "PT4115B89E", List.of(), "opamp", List.of("rail-to-rail"), "SOT89-5", 10,
+        Component target = new Component("t", "PT4115B89E", List.of(), "opamp", List.of("rail-to-rail"), List.of("Drawer 1"),
+                "SOT89-5", 10,
                 "LED driver", Map.of("Vin", "30 V"), List.of(bought), NOW, NOW);
-        Component duplicate = new Component("d", "PT4115", List.of("pt4115b89e", "PT4115E"), "diode", List.of(), null,
-                3, "Buck LED driver", Map.of("Vin", "6 V", "Iout", "1.2 A"), List.of(boughtAgain), NOW, NOW);
+        Component duplicate = new Component("d", "PT4115", List.of("pt4115b89e", "PT4115E"), "diode", List.of(),
+                List.of("drawer 1", "LED"), null, 3, "Buck LED driver", Map.of("Vin", "6 V", "Iout", "1.2 A"), List.of(boughtAgain), NOW, NOW);
         when(componentStore.findById("t")).thenReturn(Optional.of(target));
         when(componentStore.findById("d")).thenReturn(Optional.of(duplicate));
 
@@ -140,6 +167,7 @@ class CatalogServiceTest {
         assertThat(merged.categoryId()).isEqualTo("opamp");
         assertThat(merged.aliases()).containsExactly("PT4115", "PT4115E");
         assertThat(merged.pieces()).isEqualTo(13);
+        assertThat(merged.labels()).containsExactly("Drawer 1", "LED");
         assertThat(merged.notes()).isEqualTo("LED driver; Buck LED driver");
         assertThat(merged.specs()).containsExactlyInAnyOrderEntriesOf(Map.of("Vin", "30 V", "Iout", "1.2 A"));
         assertThat(merged.sources()).containsExactly(bought, boughtAgain);
@@ -202,6 +230,7 @@ class CatalogServiceTest {
     }
 
     private static Component component(String part, String categoryId, List<String> features) {
-        return new Component(null, part, List.of(), categoryId, features, null, null, null, Map.of(), List.of(), null, null);
+        return new Component(null, part, List.of(), categoryId, features, List.of(), null, null, null, Map.of(), List.of(),
+                null, null);
     }
 }
